@@ -426,3 +426,145 @@ des tâches et l'exécution parallèle des calculs.
 
 Ce projet constitue une base pour approfondir les concepts
 de programmation concurrente et de calcul parallèle.
+
+---
+
+# TP3 – Sérialisation et désérialisation Python
+
+## 1. Objectifs
+
+L'objectif de ce troisième TP est de permettre la
+conversion d'un objet Task en chaîne JSON et sa
+reconstruction à partir de cette représentation.
+
+Les objectifs principaux sont :
+
+- Sérialiser un objet Task au format JSON.
+- Désérialiser une chaîne JSON en objet Task.
+- Définir l'égalité entre deux objets Task.
+- Vérifier ces fonctionnalités par un test unitaire.
+- Préserver les fonctionnalités des TP précédents.
+
+## 2. Réalisations
+
+### 2.1. Sérialisation
+
+La méthode `to_json()` a été ajoutée à la classe Task.
+
+Elle permet de convertir l'ensemble des attributs
+de la tâche en une chaîne JSON à l'aide de la
+fonction `json.dumps()`.
+
+Les tableaux NumPy sont convertis en listes Python
+avec la méthode `tolist()` afin de permettre leur
+sérialisation.
+
+### 2.2. Désérialisation
+
+La méthode statique `from_json()` permet de
+reconstruire un objet Task à partir d'une chaîne JSON.
+
+La fonction `json.loads()` permet de récupérer les
+données sous forme de dictionnaire.
+
+Les listes sont ensuite reconverties en tableaux
+NumPy avec `np.array()`.
+
+### 2.3. Définition de l'égalité
+
+La méthode `__eq__()` permet de comparer deux
+objets Task à l'aide de l'opérateur `==`.
+
+Elle compare l'ensemble des attributs des deux
+objets. Les tableaux NumPy sont comparés avec
+la fonction `np.array_equal()`.
+
+### 2.4. Test unitaire
+
+Un nouveau test `test_serialization()` a été ajouté
+dans le fichier `test_task.py`.
+
+```python
+def test_serialization(self):
+    a = Task()
+    txt = a.to_json()
+    b = Task.from_json(txt)
+
+    self.assertEqual(a, b)
+```
+
+Ce test vérifie que l'objet obtenu après
+sérialisation et désérialisation est égal
+à l'objet initial.
+
+## 3. Résultats
+
+### 3.1. Tests unitaires
+
+Les tests ont été exécutés avec la commande :
+
+```bash
+uv run python -m unittest -v
+```
+
+Résultats obtenus :
+
+| Test | Résultat |
+|---|---|
+| test_work (TP1) | Passed |
+| test_serialization (TP3) | Passed |
+
+Les deux tests ont été exécutés avec succès
+en 0,265 seconde.
+
+![Tests unitaires TP3](images/tp3-tests.png)
+
+### 3.2. Vérification de la compatibilité avec le TP2
+
+L'architecture multiprocessus développée lors
+du TP2 a également été testée après les
+modifications de la classe Task.
+
+Le Manager, le Boss et un Minion ont été
+exécutés dans trois terminaux indépendants.
+
+| Tâche | Temps de calcul (s) |
+|---|---:|
+| Task 0 | 0.1093 |
+| Task 1 | 0.2100 |
+| Task 2 | 0.1630 |
+| Task 3 | 0.2559 |
+| Task 4 | 0.2031 |
+
+Le temps total mesuré par le Boss est de
+15,9076 secondes.
+
+Les cinq tâches ont été correctement exécutées
+et leurs résultats ont été récupérés par le Boss.
+
+Aucune régression n'a été détectée lors de ce test.
+
+### 3.3. Qualité du code
+
+Les vérifications ont été exécutées avec :
+
+```bash
+uv run pre-commit run -a
+```
+
+Toutes les vérifications applicables ont été
+validées, notamment Ruff check et Ruff format.
+
+![Validation pre-commit TP3](images/tp3-precommit.png)
+
+## 4. Conclusion
+
+Ce troisième TP a permis d'ajouter les mécanismes
+de sérialisation, de désérialisation et de comparaison
+des objets Task.
+
+Les tests unitaires ont validé la reconstruction
+des données après leur conversion au format JSON.
+
+Les fonctionnalités développées lors des TP1 et TP2
+restent opérationnelles dans les scénarios testés.
