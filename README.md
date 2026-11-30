@@ -743,3 +743,291 @@ des données après leur conversion au format JSON.
 
 Les fonctionnalités développées lors des TP1 et TP2
 restent opérationnelles dans les scénarios testés.
+
+---
+
+# TP4 – Client C++ et étude des performances
+
+## 1. Objectifs
+
+L'objectif de ce TP est d'étendre l'architecture distribuée Python en intégrant un Minion C++.
+
+- Implémenter la classe `Task` en C++ avec un constructeur via size et un constructeur via JSON.
+- Assurer la communication entre Python et C++ grâce à un proxy HTTP.
+- Valider la chaîne de communication complète.
+- Étudier les performances avec Eigen et OpenMP.
+- Comparer les performances de NumPy et Eigen.
+
+## 2. Technologies utilisées
+
+| Technologie | Utilisation |
+|---|---|
+| C++17 | Développement du Minion C++ |
+| Eigen | Résolution des systèmes linéaires |
+| nlohmann/json | Sérialisation et désérialisation JSON |
+| CPR | Communication HTTP |
+| OpenMP | Parallélisation des calculs |
+| CMake | Gestion des dépendances et compilation |
+| NumPy | Calcul matriciel en Python |
+
+## 3. Architecture du système
+
+Le proxy HTTP permet d'assurer la communication entre le Manager Python et le Minion C++.
+
+```mermaid
+flowchart LR
+    B[Boss Python]
+    M[Manager Python]
+    P[Proxy HTTP]
+    C[Minion C++]
+
+    B -->|Task| M
+    M -->|Task| P
+    P -->|JSON - GET| C
+    C -->|JSON - POST| P
+    P -->|Task| M
+    M -->|Résultat| B
+```
+
+Les files du Manager transportent à nouveau des objets `Task` Python. La sérialisation et la désérialisation JSON sont effectuées au niveau du proxy pour les échanges avec le Minion C++.
+
+Le fichier `proxy.py` fourni par l'enseignant a été conservé sans modification fonctionnelle.
+
+## 4. Implémentation de la classe Task en C++
+
+La classe `Task` a été implémentée dans le fichier `low_level.cpp` avec les mêmes attributs que la classe Python : `identifier`, `size`, `a`, `b`, `x` et `time`.
+
+Les fonctionnalités implémentées sont :
+
+| Méthode | Fonctionnement |
+|---|---|
+| `Task(int size)` | Génération d'un système linéaire aléatoire |
+| `Task(const std::string& text)` | Reconstruction d'une tâche depuis le JSON |
+| `work()` | Résolution du système AX = B |
+| `to_json()` | Sérialisation de la tâche en JSON |
+
+La résolution du système linéaire est effectuée avec Eigen :
+
+```cpp
+x = a.partialPivLu().solve(b);
+```
+
+### Validation
+
+Trois tests ont été réalisés :
+
+- Création et résolution d'une tâche de taille 300.
+- Reconstruction et résolution d'une tâche depuis le JSON.
+- Sérialisation et reconstruction d'une tâche C++.
+
+Pour une matrice de taille 300, le temps de résolution obtenu est de 0,0039866 seconde, avec une erreur résiduelle de 1,83403 × 10⁻¹³.
+
+Les trois tests ont été validés.
+
+![Validation de la classe Task C++](images/tp4-task-tests.png)
+
+## 5. Implémentation du Minion C++
+
+Le Minion C++ communique avec le proxy HTTP sur le port 8000 grâce à la bibliothèque CPR.
+
+Son fonctionnement repose sur cinq étapes :
+
+1. Récupération d'une tâche via HTTP GET.
+2. Désérialisation du JSON.
+3. Résolution du système linéaire.
+4. Sérialisation du résultat.
+5. Transmission du résultat via HTTP POST.
+
+Une gestion des erreurs HTTP et des exceptions a également été intégrée.
+
+### Configuration et compilation
+
+Le fichier `CMakeLists.txt` fourni par l'enseignant permet de récupérer automatiquement les dépendances nécessaires.
+
+Sous Windows :
+
+```powershell
+cmake -B build -S . -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DBUILD_SHARED_LIBS=OFF
+```
+
+```powershell
+cmake --build build
+```
+
+L'option `BUILD_SHARED_LIBS=OFF` a permis de résoudre un problème d'édition de liens avec CPR sous Windows.
+
+## 6. Validation de la chaîne de communication
+
+Quatre terminaux ont été utilisés pour tester l'architecture complète.
+
+### Terminal 1 : Manager Python
+
+```powershell
+uv run python manager.py
+```
+
+![Manager Python](images/tp4-manager.png)
+
+### Terminal 2 : Proxy HTTP
+
+```powershell
+uv run python proxy.py
+```
+
+![Proxy HTTP](images/tp4-proxy.png)
+
+### Terminal 3 : Minion C++
+
+```powershell
+.\build\low_level.exe
+```
+
+![Minion C++](images/tp4-minion-cpp.png)
+
+### Terminal 4 : Boss Python
+
+```powershell
+uv run python boss.py
+```
+
+![Boss Python](images/tp4-boss.png)
+
+### Résultats obtenus
+
+| Tâche | Taille | Temps de résolution (s) |
+|---|---:|---:|
+| Task 0 | 388 | 0,0051805 |
+| Task 1 | 2238 | 0,138478 |
+| Task 2 | 1675 | 0,0729344 |
+| Task 3 | 2723 | 0,243057 |
+| Task 4 | 887 | 0,0227079 |
+
+**Temps total mesuré par le Boss : 35,1197 secondes.**
+
+Les cinq tâches ont été traitées avec succès et les cinq résultats ont été reçus par le Boss.
+
+La somme des temps de résolution est d'environ 0,4824 seconde. Le temps total comprend également la génération des tâches, les communications, la sérialisation et les temps d'attente.
+
+La chaîne de communication complète est donc validée.
+
+## 7. Étude des performances
+
+Trois benchmarks ont été réalisés. Chaque benchmark utilise une matrice de taille 2500 × 2500, cinq répétitions et une exécution d'échauffement.
+
+L'erreur résiduelle est calculée à partir de la norme euclidienne de AX - B.
+
+### 7.1. Influence du nombre de threads OpenMP
+
+```powershell
+.\build\low_level.exe --benchmark
+```
+
+| Threads | Temps moyen (s) | Accélération |
+|---:|---:|---:|
+| 1 | 0,472173 | ×1,00 |
+| 2 | 0,289067 | ×1,63 |
+| 4 | 0,218794 | ×2,16 |
+| **8** | **0,164521** | **×2,87** |
+| 16 | 0,167344 | ×2,82 |
+| 20 | 0,178175 | ×2,65 |
+
+![Benchmark OpenMP](images/tp4-benchmark-openmp.png)
+
+**Analyse :**
+
+La meilleure configuration testée correspond à huit threads, avec une accélération de 2,87 et une réduction du temps de calcul d'environ 65,16 %.
+
+Au-delà de huit threads, les performances diminuent légèrement, potentiellement en raison des coûts de synchronisation et de gestion des threads.
+
+L'erreur résiduelle reste identique pour toutes les configurations : 4,46596 × 10⁻¹¹.
+
+### 7.2. Comparaison des solveurs Eigen
+
+Quatre méthodes de résolution ont été comparées avec huit threads configurés.
+
+```powershell
+.\build\low_level.exe --benchmark-solvers
+```
+
+| Méthode | Temps moyen (s) | Erreur résiduelle |
+|---|---:|---:|
+| **PartialPivLU** | **0,166088** | 4,46596 × 10⁻¹¹ |
+| FullPivLU | 3,861930 | 2,29965 × 10⁻¹¹ |
+| HouseholderQR | 0,968114 | **2,00333 × 10⁻¹²** |
+| ColPivHouseholderQR | 2,980600 | 4,04916 × 10⁻¹² |
+
+![Comparaison des solveurs Eigen](images/tp4-benchmark-solvers.png)
+
+**Analyse :**
+
+PartialPivLU est la méthode la plus rapide, tandis que HouseholderQR présente la plus faible erreur résiduelle.
+
+PartialPivLU est environ :
+
+- 23,25 fois plus rapide que FullPivLU.
+- 5,83 fois plus rapide que HouseholderQR.
+- 17,95 fois plus rapide que ColPivHouseholderQR.
+
+Toutes les méthodes présentent des erreurs résiduelles très faibles. PartialPivLU a donc été conservée dans le Minion C++.
+
+### 7.3. Comparaison Python NumPy / C++ Eigen
+
+Le script `benchmark_python.py` génère une tâche avec une graine aléatoire fixe et sauvegarde ses données dans un fichier JSON.
+
+Ce fichier est ensuite chargé par le programme C++ afin de garantir l'utilisation de la même matrice A et du même vecteur B.
+
+Les deux bibliothèques sont configurées pour utiliser un seul thread.
+
+```powershell
+uv run python benchmark_python.py
+```
+
+```powershell
+.\build\low_level.exe --benchmark-comparison
+```
+
+| Bibliothèque | Temps moyen (s) | Erreur résiduelle |
+|---|---:|---:|
+| **NumPy** | **0,179372** | 1,319481 × 10⁻¹¹ |
+| Eigen | 0,473636 | 1,03804 × 10⁻¹¹ |
+
+![Comparaison NumPy et Eigen](images/tp4-benchmark-comparison.png)
+
+**Analyse :**
+
+NumPy est environ 2,64 fois plus rapide qu'Eigen dans les conditions de cette expérience, avec une réduction du temps de calcul d'environ 62,13 %.
+
+Ce résultat s'explique notamment par l'utilisation de routines numériques compilées et optimisées dans NumPy, telles que LAPACK.
+
+Il s'agit donc d'une comparaison entre deux bibliothèques numériques et non uniquement entre Python et C++.
+
+### 7.4. Synthèse des performances
+
+| Critère | Meilleur résultat observé |
+|---|---|
+| Nombre de threads OpenMP | 8 threads |
+| Accélération OpenMP | ×2,87 |
+| Solveur Eigen le plus rapide | PartialPivLU |
+| Erreur résiduelle minimale | HouseholderQR |
+| Comparaison NumPy / Eigen | NumPy (×2,64) |
+
+Ces résultats restent propres aux conditions expérimentales utilisées : une seule taille de matrice, cinq répétitions et une configuration matérielle donnée. Le nombre réel de threads utilisés par NumPy n'a pas été vérifié indépendamment.
+
+## 8. Modes d'exécution
+
+| Commande | Fonctionnement |
+|---|---|
+| `.\build\low_level.exe` | Minion C++ |
+| `.\build\low_level.exe --benchmark` | Benchmark OpenMP |
+| `.\build\low_level.exe --benchmark-solvers` | Comparaison des solveurs Eigen |
+| `.\build\low_level.exe --benchmark-comparison` | Comparaison NumPy / Eigen |
+
+## 9. Conclusion
+
+Ce TP a permis d'intégrer un Minion C++ dans l'architecture distribuée Python grâce à un proxy HTTP et au format JSON.
+
+La classe Task C++ et la chaîne de communication complète ont été validées.
+
+L'étude des performances a montré l'intérêt du parallélisme avec OpenMP, l'efficacité du solveur PartialPivLU et l'importance des optimisations des bibliothèques numériques.
+
+Les objectifs fonctionnels du TP4 ont ainsi été atteints.

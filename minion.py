@@ -1,5 +1,4 @@
 from manager import QueueClient
-from task import Task
 
 
 class Minion(QueueClient):
@@ -10,16 +9,16 @@ class Minion(QueueClient):
         print("Minion started...")
 
         while True:
-            # Receive and deserialize a task
-            task = Task.from_json(self.task_queue.get())
+            # Receive a task
+            task = self.task_queue.get()
 
             print(f"Processing task {task.identifier}")
 
             # Execute the task
             task.work()
 
-            # Serialize and send the result
-            self.result_queue.put(task.to_json())
+            # Send the result
+            self.result_queue.put(task)
 
             print(f"Task {task.identifier} completed in {task.time:.4f} seconds")
 

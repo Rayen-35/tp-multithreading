@@ -8,3 +8,9 @@ wheels/
 
 # Virtual environments
 .venv
+
+build/
+benchmark_task.json
+task_test.json
+result_test.json
+low_level_backup.cpp
