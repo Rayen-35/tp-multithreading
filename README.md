@@ -557,7 +557,182 @@ validées, notamment Ruff check et Ruff format.
 
 ![Validation pre-commit TP3](images/tp3-precommit.png)
 
-## 4. Conclusion
+
+## 4. Intégration de la sérialisation JSON dans l'architecture Boss/Minion
+
+### 4.1. Objectif
+
+L'objectif de cette étape est d'intégrer les méthodes
+de sérialisation et de désérialisation développées
+dans le TP3 à l'architecture multiprocessus du TP2.
+
+Les tâches et les résultats sont désormais échangés
+sous forme de chaînes JSON plutôt que directement
+sous forme d'objets Task.
+
+### 4.2. Modifications apportées
+
+Deux fichiers ont été modifiés : `boss.py` et `minion.py`.
+
+#### Boss
+
+Avant l'envoi d'une tâche, le Boss la sérialise :
+
+```python
+self.task_queue.put(task.to_json())
+```
+
+Lors de la réception d'un résultat, le Boss reconstruit
+l'objet Task :
+
+```python
+task = Task.from_json(self.result_queue.get())
+```
+
+#### Minion
+
+Lors de la réception d'une tâche, le Minion effectue
+une désérialisation :
+
+```python
+task = Task.from_json(self.task_queue.get())
+```
+
+Après l'exécution du calcul, le Minion sérialise
+le résultat avant de l'envoyer :
+
+```python
+self.result_queue.put(task.to_json())
+```
+
+Aucune modification du fichier `manager.py` n'a été
+nécessaire.
+
+### 4.3. Schéma de fonctionnement
+
+```mermaid
+flowchart TD
+    B[Boss : création Task]
+    S[Sérialisation to_json]
+    TQ[task_queue : JSON]
+    D[Désérialisation from_json]
+    M[Minion : work]
+    S2[Sérialisation to_json]
+    RQ[result_queue : JSON]
+    D2[Désérialisation from_json]
+    R[Boss : récupération du résultat]
+
+    B --> S --> TQ --> D --> M
+    M --> S2 --> RQ --> D2 --> R
+```
+
+### 4.4. Test avec un Minion
+
+Un premier test a été réalisé avec un seul Minion
+afin de vérifier la communication JSON entre
+les différents processus.
+
+| Tâche | Temps de calcul (s) |
+|---|---:|
+| Task 0 | 0.1947 |
+| Task 1 | 0.3820 |
+| Task 2 | 0.2154 |
+| Task 3 | 0.1946 |
+| Task 4 | 0.1787 |
+
+Les cinq tâches ont été correctement exécutées
+et récupérées par le Boss.
+
+Le temps total mesuré est de 27,3406 secondes.
+
+### 4.5. Test avec trois Minions
+
+Un deuxième test a été réalisé avec trois Minions
+exécutés simultanément.
+
+#### Terminal 1 : Manager
+
+![Manager](images/tp3-json-manager.png)
+
+#### Terminal 2 : Boss
+
+![Boss](images/tp3-json-boss.png)
+
+#### Terminal 3 : Minion 1
+
+![Minion 1](images/tp3-json-minion1.png)
+
+#### Terminal 4 : Minion 2
+
+![Minion 2](images/tp3-json-minion2.png)
+
+#### Terminal 5 : Minion 3
+
+![Minion 3](images/tp3-json-minion3.png)
+
+Les tâches ont été réparties de la manière suivante :
+
+| Tâche | Processus | Temps de calcul (s) |
+|---|---|---:|
+| Task 0 | Minion 1 | 0.3711 |
+| Task 1 | Minion 2 | 1.5062 |
+| Task 2 | Minion 3 | 0.4387 |
+| Task 3 | Minion 1 | 1.0999 |
+| Task 4 | Minion 3 | 0.5101 |
+
+Le temps total mesuré est de 13,3874 secondes.
+
+Ordre d'envoi des tâches :
+
+`0 → 1 → 2 → 3 → 4`
+
+Ordre de réception des résultats :
+
+`0 → 2 → 3 → 1 → 4`
+
+Les résultats confirment le bon fonctionnement
+de la distribution des tâches et de la communication
+JSON entre les processus.
+
+### 4.6. Comparaison des performances
+
+| Configuration | Temps total (s) |
+|---|---:|
+| JSON avec un Minion | 27.3406 |
+| JSON avec trois Minions | 13.3874 |
+
+Une réduction du temps total d'environ 51 % a été
+observée lors du test avec trois Minions.
+
+Cependant, les tailles des matrices étant générées
+aléatoirement, cette comparaison reste indicative
+et ne constitue pas une mesure rigoureuse du gain
+de performance.
+
+### 4.7. Validation finale
+
+Les tests unitaires ont été exécutés avec :
+
+```bash
+uv run python -m unittest -v
+```
+
+Les deux tests ont été validés en 0,793 seconde.
+
+Les vérifications de qualité du code ont également
+été exécutées :
+
+```bash
+uv run pre-commit run -a
+```
+
+Toutes les vérifications applicables ont été validées.
+
+L'intégration de la sérialisation JSON est donc
+fonctionnelle dans l'architecture multiprocessus
+développée lors du TP2.
+
+## 5. Conclusion
 
 Ce troisième TP a permis d'ajouter les mécanismes
 de sérialisation, de désérialisation et de comparaison

@@ -12,15 +12,15 @@ class Boss(QueueClient):
     def run(self):
         start = time.perf_counter()
 
-        # Send tasks
+        # Send tasks as JSON
         for i in range(self.number_of_tasks):
             task = Task(identifier=i)
-            self.task_queue.put(task)
+            self.task_queue.put(task.to_json())
             print(f"Task {task.identifier} sent")
 
-        # Receive results
+        # Receive and deserialize results
         for _ in range(self.number_of_tasks):
-            task = self.result_queue.get()
+            task = Task.from_json(self.result_queue.get())
             print(f"Task {task.identifier} completed in {task.time:.4f} seconds")
 
         total_time = time.perf_counter() - start
